@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'constantes.dart';
 import 'dart:math';
+
 
 //carta
 class GameCard {
@@ -21,12 +23,16 @@ class MemoryCard extends StatelessWidget {
   final GameCard card; //carta que representa
   final VoidCallback onTap;//acción al tocar la carta
   final bool isSelected;//variable bool que nos indica si la carta está seleccionada 
+  final bool isMismatch; //si está en estado de error temporal
+  final bool isMatchHighlight; //si está resaltada por match reciente
 
   const MemoryCard({ //constructor que indica que los parámetros son obligatorios y esto nos servira para validar que no se pueda tocar una carta ya volteada o emparejada
     super.key,//llama al constructor padre
     required this.card,
     required this.onTap,
     required this.isSelected,
+    required this.isMismatch,
+    required this.isMatchHighlight,
   });
 
   @override
@@ -43,8 +49,8 @@ class MemoryCard extends StatelessWidget {
           final bool showFront = angle <= 3.14159 / 2;
 
           return SizedBox( //tamaño de caja
-            width: 90,
-            height: 90,
+            width: 110,
+            height: 110,
             child: Transform(
               alignment: Alignment.center,
               transform: Matrix4.identity()
@@ -56,13 +62,17 @@ class MemoryCard extends StatelessWidget {
                   if (showFront)
                     _buildFace(
                       background: Colors.grey[300]!,
-                      borderColor: isSelected ? Colors.red : Colors.black,
+                      borderColor: isMismatch
+                          ? Colors.red
+                          : (isMatchHighlight
+                              ? Colors.green
+                              : (isSelected ? azulMarino : blanco)),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(12),
                         child: Image.asset(
-                          'assets/images/BackCard.jpg',//imagen facultad
-                          width: 90,
-                          height: 90,
+                          'assets/images/BackCard.png',//imagen facultad
+                          width: 110,
+                          height: 110,
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stack) => const Icon(
                             Icons.help_outline,
@@ -80,7 +90,11 @@ class MemoryCard extends StatelessWidget {
                       transform: Matrix4.identity()..rotateY(3.14159),
                       child: _buildFace(
                         background: card.color,
-                        borderColor: isSelected ? Colors.red : Colors.black, //colores de borde si esta al frente o al reverso
+                        borderColor: isMismatch
+                            ? Colors.red
+                            : (isMatchHighlight
+                                ? Colors.green
+                                : (isSelected ? azulMarino : blanco)), //borde según estado
                         child: const Icon(Icons.favorite, size: 30, color: Colors.white),
                       ),
                     ),
@@ -96,8 +110,8 @@ class MemoryCard extends StatelessWidget {
   Widget _buildFace({required Color background, required Color borderColor, required Widget child}) {
     return Container(
       //tamaño carta
-      width: 90,
-      height: 90,
+      width: 110,
+      height: 110,
       decoration: BoxDecoration(
         color: background,
         borderRadius: BorderRadius.circular(12),
@@ -127,6 +141,8 @@ class MemoryGameScreen extends StatefulWidget {
 class _MemoryGameScreenState extends State<MemoryGameScreen> {
   List<GameCard> cards = [];
   List<int> selectedCards = [];
+  Set<int> mismatchCards = {}; //temporalmente marcados en rojo
+  Set<int> matchHighlightCards = {}; //temporalmente marcados en verde
   bool canSelect = false;
   int pairsFound = 0;
   bool gameWon = false;
@@ -146,6 +162,8 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
   void _initializeGame() {
     cards.clear();
     selectedCards.clear();
+    mismatchCards.clear();
+    matchHighlightCards.clear();
     pairsFound = 0;
     gameWon = false;
     canSelect = false;
@@ -165,8 +183,8 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
     }
     setState(() {});
 
-      //después de 5 segundos, ocultar y empezar juego
-      Future.delayed(const Duration(seconds: 5), () {
+      //después de 3 segundos, ocultar y empezar juego
+      Future.delayed(const Duration(seconds: 3), () {
       if (mounted) {
         for (var card in cards) {
           card.isFlipped = false;
@@ -203,6 +221,15 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
         firstCard.isMatched = true;
         secondCard.isMatched = true;
         pairsFound++;
+        matchHighlightCards = {selectedCards[0], selectedCards[1]};
+      });
+      // mantener borde verde por ~1s
+      Future.delayed(const Duration(milliseconds: 1000), () {
+        if (mounted) {
+          setState(() {
+            matchHighlightCards.clear();
+          });
+        }
       });
       selectedCards.clear();
       canSelect = true;
@@ -214,11 +241,17 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
         _showWinDialog();
       }
     } else {
-      Future.delayed(const Duration(milliseconds: 1500), () {
+      // Marcar en rojo un instante antes de voltear de regreso
+      setState(() {
+        mismatchCards = {selectedCards[0], selectedCards[1]};
+      });
+
+      Future.delayed(const Duration(milliseconds: 800), () {
         if (mounted) {
           setState(() {
             firstCard.isFlipped = false;
             secondCard.isFlipped = false;
+            mismatchCards.clear();
           });
           selectedCards.clear();
           canSelect = true;
@@ -255,7 +288,8 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
       backgroundColor: Colors.grey[100],
       appBar: AppBar(
         title: const Text('Memorama 4x4'),
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
+        backgroundColor: azulMarino,
+        foregroundColor: Colors.white,
         centerTitle: true,
       ),
       body: Center(
@@ -280,6 +314,10 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
                         const SizedBox(width: 20),
                         ElevatedButton(
                           onPressed: _initializeGame,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: amarillo,
+                            foregroundColor: Colors.black,
+                          ),
                           child: const Text('Reiniciar'),
                         ),
                       ],
@@ -287,14 +325,14 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
             ),
             // Cuadrícula del juego
             Container(
-              width: 440,
-              height: 440,
+              width: 520,
+              height: 520,
               decoration: BoxDecoration(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
+                    color: azulClaro.withOpacity(0.1),
                     spreadRadius: 5,
                     blurRadius: 15,
                     offset: const Offset(0, 5),
@@ -327,6 +365,8 @@ class _MemoryGameScreenState extends State<MemoryGameScreen> {
           card: cards[index],
           onTap: () => _onCardTapped(index),
           isSelected: selectedCards.contains(index),
+          isMismatch: mismatchCards.contains(index),
+          isMatchHighlight: matchHighlightCards.contains(index),
         );
       }).toList(),
     );
